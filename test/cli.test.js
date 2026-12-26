@@ -208,6 +208,21 @@ test('project manifest supplies sources, flags and include directories', () => {
     });
 });
 
+test('AVR vector macro output maps numbers to vector names', () => {
+    const vectors = compiler.parseAvrVectorMacros([
+        '#define TIMER0_OVF_vect _VECTOR(16)',
+        '#define TIMER0_OVF_vect_num 16',
+        '#define SPI0_STC_vect_num 17',
+        '#define USART0_RX_vect _VECTOR(18)',
+        '#define USART0_RX_vect_num 18'
+    ].join('\n'));
+    assert.deepEqual(vectors, {
+        16: 'TIMER0_OVF_vect',
+        17: 'SPI0_STC_vect',
+        18: 'USART0_RX_vect'
+    });
+});
+
 test('direct target requires an MCU', () => {
     withTempDirectory(directory => {
         fs.writeFileSync(path.join(directory, 'main.c'), INLINE_ASM_SOURCE);

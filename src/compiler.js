@@ -198,6 +198,7 @@ function runCompiler(compilerInfo, args, options) {
     const result = childProcess.spawnSync(compilerInfo.command, args, {
         cwd: settings.cwd,
         env: settings.env,
+        input: settings.input,
         encoding: 'utf8',
         windowsHide: true,
         maxBuffer: 16 * 1024 * 1024
@@ -212,6 +213,56 @@ function runCompiler(compilerInfo, args, options) {
     };
 }
 
+function parseAvrVectorMacros(output) {
+    const vectors = {};
+    const add = (number, name) => {
+        if (!vectors[number]) {
+            vectors[number] = name;
+        } else if (!vectors[number].split('/').includes(name)) {
+            vectors[number] += `/${name}`;
+        }
+    };
+
+    for (const line of String(output || '').split(/\r?\n/)) {
+        let match = /^#define\s+([A-Za-z_][A-Za-z0-9_]*_vect)\s+_VECTOR\s*\(\s*(\d+)\s*\)/.exec(line);
+        if (match) {
+            add(match[2], match[1]);
+            continue;
+        }
+        match = /^#define\s+([A-Za-z_][A-Za-z0-9_]*)_vect_num\s+(\d+)\b/.exec(line);
+        if (match) {
+            add(match[2], `${match[1]}_vect`);
+        }
+    }
+    return vectors;
+}
+
+function queryAvrVectorNames(compilerInfo, mcu, options) {
+    const settings = options || {};
+    const result = runCompiler(
+        compilerInfo,
+        [
+            `-mmcu=${mcu}`,
+            '-E', '-dM',
+            '-x', 'c',
+            '-include', 'avr/io.h',
+            '-'
+        ],
+        {
+            cwd: settings.cwd,
+            env: settings.env,
+            input: ''
+        }
+    );
+    if (result.status !== 0) {
+        throw new Error(
+            result.stderr.trim() ||
+            `avr-gcc exited with code ${result.status} while querying vectors`
+        );
+    }
+    return parseAvrVectorMacros(result.stdout);
+}
+
 module.exports = {
     expandHome,
     defaultToolchainPath,
@@ -220,5 +271,7 @@ module.exports = {
     resolveMsys2Bin,
     buildEnvironment,
     buildAssemblyArguments,
-    runCompiler
+    runCompiler,
+    parseAvrVectorMacros,
+    queryAvrVectorNames
 };

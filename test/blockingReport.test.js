@@ -257,6 +257,25 @@ format_fn:
     assert.ok(lines.every(line => !line.includes('[StainlessC]')));
 });
 
+test('interrupt vector functions are annotated with their AVR-LibC vector names', () => {
+    const assembly = `
+        .file 1 "test.c"
+        .type __vector_16, @function
+__vector_16:
+        .loc 1 80 1
+        in r24,__SREG__
+        cli
+        out __SREG__, r24
+        ret
+.size __vector_16, .-__vector_16
+`;
+    const analysis = analyze(assembly);
+    const lines = blockingReport.formatBlockingReport(analysis, {
+        vectorNames: { 16: 'TIMER0_OVF_vect' }
+    });
+    assert.ok(lines.some(line => line.includes('__vector_16 (TIMER0_OVF_vect)')));
+});
+
 test('empty scan reports no regions', () => {
     const assembly = `
         .file 1 "test.c"

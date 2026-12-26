@@ -1121,6 +1121,18 @@ function formatFcpu(fCpuInfo) {
     return `F_CPU: ${fCpuInfo.hz} Hz (default; no -DF_CPU found)`;
 }
 
+function formatFunctionName(name, vectorNames) {
+    if (!vectorNames || typeof name !== 'string') {
+        return name;
+    }
+    const match = /^__vector_(\d+)(?:\..*)?$/.exec(name);
+    if (!match) {
+        return name;
+    }
+    const vector = vectorNames[match[1]];
+    return vector ? `${name} (${vector})` : name;
+}
+
 function regionNotes(region) {
     const notes = [];
     if (region.calls.length > 0) {
@@ -1176,7 +1188,7 @@ function formatBlockingReport(analysis, meta) {
     const regionRows = regions.map((region, index) => [
         String(index + 1),
         formatLocation(region, info.baseDirectory),
-        region.functionName,
+        formatFunctionName(region.functionName, info.vectorNames),
         region.outermost ? 'outer' : 'nested',
         formatNumberRange(region.minBytes, region.maxBytes),
         formatNumberRange(region.minCycles, region.maxCycles),

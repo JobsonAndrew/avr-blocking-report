@@ -138,6 +138,10 @@ avr-blocking-report --mcu atmega328pb --f-cpu 16000000UL examples/atomic_block.c
 - `Delay, time` — то же время при выбранной `F_CPU`;
 - `Notes` — предупреждения `calls`, `unknown`, `loop`, `incomplete`.
 
+Функции-обработчики прерываний подписываются именем вектора из AVR-LibC,
+например `__vector_16 (TIMER0_OVF_vect)`. Имена берутся из заголовков
+выбранного МК; если заголовки недоступны, подпись не добавляется.
+
 Пример:
 
 ```text

@@ -396,10 +396,29 @@ function analyzeTarget(target) {
     const analysis = blockingReport.analyzeBlockingFiles(assemblies, {
         fCpuInfo
     });
+    let vectorNames;
+    const usesVectors = analysis.regions.some(region =>
+        /^__vector_\d+(?:\..*)?$/.test(region.functionName)
+    );
+    if (usesVectors) {
+        try {
+            vectorNames = compiler.queryAvrVectorNames(
+                compilerInfo,
+                target.mcu,
+                {
+                    cwd: target.cwd,
+                    env: environment
+                }
+            );
+        } catch (error) {
+            vectorNames = undefined;
+        }
+    }
     return blockingReport.formatBlockingReport(analysis, {
         target: `${target.mcu}, ${target.optimization}`,
         label: target.label,
-        baseDirectory: target.cwd
+        baseDirectory: target.cwd,
+        vectorNames
     });
 }
 
