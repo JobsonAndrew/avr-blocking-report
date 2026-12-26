@@ -1,0 +1,30 @@
+{
+  "name": "avr-blocking-report",
+  "version": "0.1.0",
+  "description": "Measure SREG-masking critical sections in AVR8 C firmware: min/max code size and interrupt latency.",
+  "license": "MIT",
+  "author": "SClang contributors",
+  "bin": {
+    "avr-blocking-report": "bin/avr-blocking-report.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "avr",
+    "atmega",
+    "interrupt",
+    "critical-section",
+    "latency",
+    "cli"
+  ],
+  "scripts": {
+    "test": "node --test"
+  }
+}
