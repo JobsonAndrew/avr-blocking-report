@@ -105,8 +105,9 @@ branch_fn:
         target: 'atmega328p, -Os',
         label: 'test.c'
     });
-    assert.ok(lines.some(line => line.includes('size 10..14 B')));
-    assert.ok(lines.some(line => line.includes('delay 250 ns..312.5 ns (4..5 cycles)')));
+    assert.ok(lines.some(line => line.includes('Size, B') && line.includes('Delay, cycles')));
+    assert.ok(lines.some(line => line.includes('10..14') && line.includes('4..5')));
+    assert.ok(lines.some(line => line.includes('250 ns..312.5 ns')));
 });
 
 test('loops make the maximum unbounded and numeric labels resolve', () => {
@@ -134,8 +135,7 @@ loop_fn:
     assert.equal(region.incomplete, false);
 
     const lines = blockingReport.formatBlockingReport(analysis, {});
-    assert.ok(lines.some(line => line.includes('[loop]')));
-    assert.ok(lines.some(line => line.includes('unbounded')));
+    assert.ok(lines.some(line => line.includes('loop') && line.includes('unbounded')));
 });
 
 test('calls inside a region are reported as not expanded', () => {
@@ -193,8 +193,8 @@ nested_fn:
     assert.equal(analysis.summary.outermost.minCycles, 6);
 
     const lines = blockingReport.formatBlockingReport(analysis, {});
-    assert.ok(lines.some(line => line.includes('[outer]')));
-    assert.ok(lines.some(line => line.includes('[nested]')));
+    assert.ok(lines.some(line => line.includes('nested_fn') && /\bouter\b/.test(line)));
+    assert.ok(lines.some(line => line.includes('nested_fn') && /\bnested\b/.test(line)));
 });
 
 test('skip instructions use correct conditional path sizes', () => {
@@ -247,8 +247,13 @@ format_fn:
         line === 'F_CPU: 8000000 Hz (from --f-cpu: -DF_CPU=8000000UL)'
     ));
     assert.ok(lines.some(line => line.includes('test.c:70')));
-    assert.ok(lines.some(line => line.includes('size 6 B')));
-    assert.ok(lines.some(line => line.includes('delay 125 ns (1 cycle)')));
+    assert.ok(lines.some(line =>
+        line.includes('test.c:70') &&
+        line.includes('format_fn') &&
+        line.includes('outer') &&
+        line.includes('125 ns')
+    ));
+    assert.ok(lines.some(line => line.includes('Size, B') && line.includes('Delay, cycles')));
     assert.ok(lines.every(line => !line.includes('[StainlessC]')));
 });
 

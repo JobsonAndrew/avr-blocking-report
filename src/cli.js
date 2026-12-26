@@ -398,7 +398,8 @@ function analyzeTarget(target) {
     });
     return blockingReport.formatBlockingReport(analysis, {
         target: `${target.mcu}, ${target.optimization}`,
-        label: target.label
+        label: target.label,
+        baseDirectory: target.cwd
     });
 }
 

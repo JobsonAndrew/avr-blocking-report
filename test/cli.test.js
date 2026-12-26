@@ -238,7 +238,11 @@ test(
             assert.match(result.stdout, /^Blocking report/m);
             assert.match(result.stdout, /F_CPU: 8000000 Hz \(from --f-cpu: -DF_CPU=8000000UL\)/);
             assert.match(result.stdout, /Blocking regions: 1 \(outermost 1, nested 0\)/);
-            assert.match(result.stdout, /main\.c:\d+/);
+            assert.match(
+                result.stdout,
+                /^#\s+Location\s+Function\s+Scope\s+Size, B\s+Delay, cycles\s+Delay, time\s+Notes/m
+            );
+            assert.match(result.stdout, /^\d+\s+main\.c:\d+/m);
         });
     }
 );

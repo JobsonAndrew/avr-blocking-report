@@ -2,8 +2,9 @@
 
 Отдельная CLI-утилита для AVR8-прошивок на C: она находит в сгенерированном
 ассемблере критические участки, которые сохраняют/восстанавливают `SREG` и
-маскируют прерывания, и показывает минимальный и максимальный размер участка,
-а также минимальную и максимальную добавочную задержку прерываний.
+маскируют прерывания, и показывает в табличном отчёте минимальный и максимальный
+размер участка, а также минимальную и максимальную добавочную задержку
+прерываний.
 
 Утилита выросла из расширения
 [StainlessC для VS Code](https://github.com/JobsonAndrew/StainlessC): она работает
@@ -126,13 +127,16 @@ avr-blocking-report --mcu atmega328pb --f-cpu 16000000UL examples/atomic_block.c
 
 ## Формат отчёта
 
-Для каждого участка показываются:
+Отчёт выводится в виде таблицы. Каждая строка — один участок; колонки:
 
-- функция и строка исходника;
-- `outer` или `nested`;
-- минимальный и максимальный размер;
-- минимальная и максимальная задержка в тактах и времени;
-- предупреждения `calls`, `unknown`, `loop`, `incomplete`.
+- `#` — номер строки;
+- `Location` — файл и строка исходника;
+- `Function` — имя функции;
+- `Scope` — `outer` или `nested`;
+- `Size, B` — минимальный и максимальный размер в байтах;
+- `Delay, cycles` — минимальная и максимальная задержка в тактах;
+- `Delay, time` — то же время при выбранной `F_CPU`;
+- `Notes` — предупреждения `calls`, `unknown`, `loop`, `incomplete`.
 
 Пример:
 
@@ -142,13 +146,21 @@ Target: atmega328pb, -Os
 Input: main.c
 F_CPU: 16000000 Hz (from --f-cpu: -DF_CPU=16000000UL)
 Blocking regions: 1 (outermost 1, nested 0)
-  C:\work\main.c:8  main  #1 [outer]  size 16 B  delay 375 ns (6 cycles)
+
+#  Location  Function  Scope  Size, B  Delay, cycles  Delay, time  Notes
+-  --------  --------  -----  -------  -------------  -----------  -----
+1  main.c:8  main      outer  16       6              375 ns
+
 Summary:
-  all regions: size 16 B, delay 375 ns (6 cycles)
-  outermost regions (added interrupt delay): size 16 B, delay 375 ns (6 cycles)
+  Scope                    Regions  Size, B  Delay, cycles  Delay, time
+  -----------------------  -------  -------  -------------  -----------
+  all                      1        16       6              375 ns
+  outermost (added delay)  1        16       6              375 ns
+
 Notes:
   size = bytes from in SREG through matching out SREG on a path.
   delay = cycles from after cli through matching out SREG.
+  ranges are minimum..maximum over the control-flow paths.
   nested regions are included in their parent path.
   cycles use classic AVR8 timing from pre-link assembly.
 ```
@@ -159,9 +171,9 @@ Notes:
   Начальные `in`/`cli` в задержку не входят, поскольку прерывания в это время
   ещё разрешены.
 - Ветвления анализируются по CFG, поэтому размер и задержка могут быть
-  диапазоном.
+  диапазоном (`минимум..максимум`).
 - Вложенные участки входят в путь внешнего. Для оценки добавочной задержки
-  используйте строку `outermost`.
+  используйте строку `outermost (added delay)`.
 - Цикл внутри участка делает максимум неограниченным (`unbounded`).
 - Вызовы функций помечаются, но их тела не раскрываются.
 - `F_CPU` берётся из последнего эффективного `-DF_CPU=...` среди флагов

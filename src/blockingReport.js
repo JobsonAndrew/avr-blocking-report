@@ -1,5 +1,7 @@
 'use strict';
 
+const path = require('path');
+
 const DEFAULT_FCPU = 16000000;
 
 // Classic AVR8 (avr5) instruction timing.  Most instructions are one word and
@@ -984,44 +986,45 @@ function analyzeBlockingFiles(files, options) {
     };
 }
 
-function formatSizeRange(min, max) {
+function formatNumberRange(min, max) {
     if (min === undefined && max === undefined) {
         return 'n/a';
     }
     if (min === undefined) {
-        return `?..${max === Infinity ? 'unbounded' : `${max} B`}`;
+        return `?..${max === Infinity ? 'unbounded' : max}`;
     }
     if (max === undefined) {
-        return `${min} B..?`;
+        return `${min}..?`;
     }
     if (max === Infinity) {
-        return `${min} B..unbounded`;
+        return `${min}..unbounded`;
     }
     if (min === max) {
-        return `${min} B`;
+        return String(min);
     }
-    return `${min}..${max} B`;
+    return `${min}..${max}`;
 }
 
-function formatCycleRange(min, max) {
-    if (min === undefined && max === undefined) {
-        return 'n/a';
-    }
-    if (min === undefined) {
-        return max === Infinity
-            ? '?..unbounded cycles'
-            : `?..${max} cycle${max === 1 ? '' : 's'}`;
-    }
-    if (max === undefined) {
-        return `${min} cycle${min === 1 ? '' : 's'}..?`;
-    }
-    if (max === Infinity) {
-        return `${min}..unbounded cycles`;
-    }
-    if (min === max) {
-        return `${min} cycle${min === 1 ? '' : 's'}`;
-    }
-    return `${min}..${max} cycles`;
+function formatTable(headers, rows) {
+    const widths = headers.map((header, column) =>
+        Math.max(
+            header.length,
+            ...rows.map(row => String(row[column]).length)
+        )
+    );
+    const render = row => row
+        .map((cell, column) => column === widths.length - 1
+            ? String(cell)
+            : String(cell).padEnd(widths[column])
+        )
+        .join('  ')
+        .replace(/\s+$/, '');
+
+    return [
+        render(headers),
+        widths.map(width => '-'.repeat(width)).join('  '),
+        ...rows.map(render)
+    ];
 }
 
 function cyclesToTime(cycles, fCpu) {
@@ -1082,11 +1085,23 @@ function formatDisplayPath(file) {
     return file;
 }
 
-function formatLocation(region) {
+function formatLocation(region, baseDirectory) {
     const location = region.location;
-    const file = formatDisplayPath(location && location.file
+    let file = formatDisplayPath(location && location.file
         ? location.file
         : (region.file || region.sourceFile));
+    if (file && baseDirectory) {
+        const relative = path.relative(
+            formatDisplayPath(baseDirectory),
+            file
+        );
+        if (relative &&
+            relative !== '..' &&
+            !relative.startsWith(`..${path.sep}`) &&
+            !path.isAbsolute(relative)) {
+            file = relative;
+        }
+    }
     if (location && location.line) {
         return `${file}:${location.line}`;
     }
@@ -1106,105 +1121,150 @@ function formatFcpu(fCpuInfo) {
     return `F_CPU: ${fCpuInfo.hz} Hz (default; no -DF_CPU found)`;
 }
 
-function formatSummary(summary, fCpu, label) {
-    if (!summary) {
-        return [`  ${label}: no regions`];
+function regionNotes(region) {
+    const notes = [];
+    if (region.calls.length > 0) {
+        notes.push(`calls: ${region.calls.join(', ')}`);
     }
-    return [
-        `  ${label}: size ${formatSizeRange(summary.minBytes, summary.maxBytes)}, ` +
-            `delay ${formatTimeRangePair(summary.minCycles, summary.maxCycles, fCpu)} ` +
-            `(${formatCycleRange(summary.minCycles, summary.maxCycles)})`
-    ];
+    if (region.unknownInstructions.length > 0) {
+        notes.push(`unknown: ${region.unknownInstructions.join(', ')}`);
+    }
+    if (region.loop) {
+        notes.push('loop');
+    }
+    if (region.incomplete) {
+        notes.push('incomplete');
+    }
+    return notes.join('; ');
 }
 
 function formatBlockingReport(analysis, meta) {
     const info = meta || {};
+    const prefix = info.prefix ? `${info.prefix} ` : '';
     const lines = [];
+    const push = text => {
+        if (text === '') {
+            lines.push(prefix.replace(/\s+$/, ''));
+        } else {
+            lines.push(prefix + text);
+        }
+    };
     const fCpu = analysis.fCpuInfo && analysis.fCpuInfo.hz;
     const regions = analysis.regions || [];
     const outermost = regions.filter(region => region.outermost);
 
-    lines.push('Blocking report');
+    push('Blocking report');
     if (info.target) {
-        lines.push(`Target: ${info.target}`);
+        push(`Target: ${info.target}`);
     }
     if (info.label) {
-        lines.push(`Input: ${info.label}`);
+        push(`Input: ${info.label}`);
     }
-    lines.push(formatFcpu(analysis.fCpuInfo));
+    push(formatFcpu(analysis.fCpuInfo));
 
     if (regions.length === 0) {
-        lines.push('No blocking regions found.');
+        push('No blocking regions found.');
         return lines;
     }
 
-    lines.push(
+    push(
         `Blocking regions: ${regions.length} ` +
         `(outermost ${outermost.length}, nested ${regions.length - outermost.length})`
     );
-    for (const region of regions) {
-        const location = formatLocation(region);
-        const scope = region.outermost ? 'outer' : 'nested';
-        const flags = [];
-        if (region.calls.length > 0) {
-            flags.push(`calls: ${region.calls.join(', ')}`);
-        }
-        if (region.unknownInstructions.length > 0) {
-            flags.push(`unknown: ${region.unknownInstructions.join(', ')}`);
-        }
-        if (region.loop) {
-            flags.push('loop');
-        }
-        if (region.incomplete) {
-            flags.push('incomplete');
-        }
-        lines.push(
-            `  ${location}  ${region.functionName}  ` +
-            `#${region.ordinal} [${scope}]  ` +
-            `size ${formatSizeRange(region.minBytes, region.maxBytes)}  ` +
-            `delay ${formatTimeRangePair(region.minCycles, region.maxCycles, fCpu)} ` +
-            `(${formatCycleRange(region.minCycles, region.maxCycles)})` +
-            (flags.length > 0 ? `  [${flags.join('; ')}]` : '')
-        );
+    push('');
+
+    const regionRows = regions.map((region, index) => [
+        String(index + 1),
+        formatLocation(region, info.baseDirectory),
+        region.functionName,
+        region.outermost ? 'outer' : 'nested',
+        formatNumberRange(region.minBytes, region.maxBytes),
+        formatNumberRange(region.minCycles, region.maxCycles),
+        formatTimeRangePair(region.minCycles, region.maxCycles, fCpu),
+        regionNotes(region)
+    ]);
+    const regionTable = formatTable(
+        ['#', 'Location', 'Function', 'Scope', 'Size, B', 'Delay, cycles', 'Delay, time', 'Notes'],
+        regionRows
+    );
+    for (const line of regionTable) {
+        push(line);
     }
 
-    lines.push('Summary:');
-    lines.push(...formatSummary(analysis.summary.all, fCpu, 'all regions'));
-    lines.push(...formatSummary(
-        analysis.summary.outermost,
-        fCpu,
-        'outermost regions (added interrupt delay)'
-    ));
+    push('');
+    push('Summary:');
+    const summaryRows = [];
+    if (analysis.summary.all) {
+        summaryRows.push([
+            'all',
+            String(analysis.summary.all.count),
+            formatNumberRange(analysis.summary.all.minBytes, analysis.summary.all.maxBytes),
+            formatNumberRange(analysis.summary.all.minCycles, analysis.summary.all.maxCycles),
+            formatTimeRangePair(
+                analysis.summary.all.minCycles,
+                analysis.summary.all.maxCycles,
+                fCpu
+            )
+        ]);
+    }
+    if (analysis.summary.outermost) {
+        summaryRows.push([
+            'outermost (added delay)',
+            String(analysis.summary.outermost.count),
+            formatNumberRange(
+                analysis.summary.outermost.minBytes,
+                analysis.summary.outermost.maxBytes
+            ),
+            formatNumberRange(
+                analysis.summary.outermost.minCycles,
+                analysis.summary.outermost.maxCycles
+            ),
+            formatTimeRangePair(
+                analysis.summary.outermost.minCycles,
+                analysis.summary.outermost.maxCycles,
+                fCpu
+            )
+        ]);
+    }
+    const summaryTable = formatTable(
+        ['Scope', 'Regions', 'Size, B', 'Delay, cycles', 'Delay, time'],
+        summaryRows
+    );
+    for (const line of summaryTable) {
+        push(`  ${line}`);
+    }
 
     const callRegions = regions.filter(region => region.calls.length > 0);
     const loopRegions = regions.filter(region => region.loop);
     const incompleteRegions = regions.filter(region => region.incomplete);
 
-    lines.push('Notes:');
-    lines.push('  size = bytes from in SREG through matching out SREG on a path.');
-    lines.push('  delay = cycles from after cli through matching out SREG.');
-    lines.push('  nested regions are included in their parent path.');
-    lines.push('  cycles use classic AVR8 timing from pre-link assembly.');
+    push('');
+    push('Notes:');
+    push('  size = bytes from in SREG through matching out SREG on a path.');
+    push('  delay = cycles from after cli through matching out SREG.');
+    push('  ranges are minimum..maximum over the control-flow paths.');
+    push('  nested regions are included in their parent path.');
+    push('  cycles use classic AVR8 timing from pre-link assembly.');
     if (callRegions.length > 0) {
-        lines.push(
+        push(
             `  called function bodies are not included: ` +
             `${callRegions.length} region(s) contain calls.`
         );
     }
     if (loopRegions.length > 0) {
-        lines.push(
+        push(
             `  loops inside a region make its max unbounded: ` +
             `${loopRegions.length} region(s).`
         );
     }
     if (incompleteRegions.length > 0) {
-        lines.push(
+        push(
             `  unknown or incomplete control flow: ` +
             `${incompleteRegions.length} region(s).`
         );
     }
     if (analysis.unknownInstructions && analysis.unknownInstructions.length > 0) {
-        lines.push(
+        push(
             `  unknown instruction(s): ` +
             analysis.unknownInstructions.join(', ')
         );
