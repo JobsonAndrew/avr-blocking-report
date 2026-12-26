@@ -4,6 +4,14 @@
   "description": "Measure SREG-masking critical sections in AVR8 C firmware: min/max code size and interrupt latency.",
   "license": "MIT",
   "author": "SClang contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JobsonAndrew/avr-blocking-report.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JobsonAndrew/avr-blocking-report/issues"
+  },
+  "homepage": "https://github.com/JobsonAndrew/avr-blocking-report#readme",
   "bin": {
     "avr-blocking-report": "bin/avr-blocking-report.js"
   },
